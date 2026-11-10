@@ -73,7 +73,7 @@ JP_STYLE = {
     "font": ("MS PGothic", "ＭＳ Ｐゴシック"),   # all text
     "name_font": ("MS Gothic", "ＭＳ ゴシック"),  # the name in the header
     "name_size": 24, "social_size": 6.5,
-    "name_sep": "・",  # between all parts of the name
+    "name_sep": "・",  # between given names (family name is followed by a full-width space)
     # black text, and no blue: the accent colour (position line, locations, icons) is black too
     "colors": {"text": "000000", "awesome": "000000"},
 }
@@ -1353,6 +1353,8 @@ class Context:
                 COLORS[cname] = m.group(1).upper()
         m = re.search(r"\\setbool\{acvSectionColorHighlight\}\{(\w+)\}", pre)
         self.highlight = not (m and m.group(1) == "false") and not self.japanese
+        m = re.search(r"\\setbool\{acvHeaderSocialUrls\}\{(\w+)\}", pre)
+        self.social_urls = bool(m and m.group(1) == "true")
         m = re.search(r"\\renewcommand\{\\acvHeaderSocialSep\}\{(.*)\}\s*$", pre, re.M)
         self.social_sep = m.group(1) if m else "\\quad\\textbar\\quad"
         # Page geometry
@@ -1538,8 +1540,11 @@ class Converter:
         last = self.inline(info.get("lastname", ""), last_f)
         p = b.para(line=LAYOUT["name_line"], align=al, keep=True, before=LAYOUT["page_top_shift"])
         if self.ctx.japanese:
-            parts = re.split(r"[\s\u3000\u00a0・]+", plain(first) + " " + plain(last))
-            b.add_runs(p, [Seg(JP_STYLE["name_sep"].join(x for x in parts if x), last_f)])
+            # Family name, a full-width space (as in the PDF header), then the
+            # given names joined by JP_STYLE["name_sep"]
+            family = plain(first).strip()
+            given = JP_STYLE["name_sep"].join(x for x in re.split(r"[\s\u3000\u00a0・]+", plain(last)) if x)
+            b.add_runs(p, [Seg("\u3000".join(x for x in (family, given) if x), last_f)])
         else:
             b.add_runs(p, first + [Seg(" ", last_f)] + last)
         if info.get("position"):
@@ -1590,11 +1595,14 @@ class Converter:
             add("faCakeCandles", info["dateofbirth"])
         if "homepage" in info:
             add("faHouseChimney", info["homepage"], info["homepage"])
+        # \setbool{acvHeaderSocialUrls}{true} shows these as profile addresses, like the class
+        shown = {"github": "github.com/", "gitlab": "gitlab.com/", "bitbucket": "bitbucket.org/",
+                 "linkedin": "linkedin.com/in/"} if self.ctx.social_urls else {}
         simple = [("github", "faSquareGithub", "https://github.com/{}"), ("gitlab", "faGitlab", "https://gitlab.com/{}"),
                   ("bitbucket", "faBitbucket", "https://bitbucket.org/{}")]
         for key, icon, url in simple:
             if key in info:
-                add(icon, info[key], url.format(info[key]))
+                add(icon, shown.get(key, "") + info[key], url.format(info[key]))
         if "stackoverflow" in info:
             sid, sname = info["stackoverflow"]
             add("faStackOverflow", sname, f"https://stackoverflow.com/users/{sid}")
@@ -1602,7 +1610,7 @@ class Converter:
                 ("twitter", "faTwitter", "https://twitter.com/{}"), ("x", "faXTwitter", "https://x.com/{}")]
         for key, icon, url in more:
             if key in info:
-                add(icon, info[key], url.format(info[key]))
+                add(icon, shown.get(key, "") + info[key], url.format(info[key]))
         if "mastodon" in info:
             inst, mname = info["mastodon"]
             add("faMastodon", mname, f"https://{inst}/@{mname}")
@@ -1781,14 +1789,18 @@ class Converter:
         b.spacer(LAYOUT["honors_before"])
         t = b.table(widths, len(rows))
         for n, (row, (opt, pos, title, loc, date)) in enumerate(zip(t.rows, rows)):
-            keep = n < len(rows) - 1
+            # Rows may break across pages (each row stays whole: cantSplit), like
+            # the class's xltabular; the heading before is kept with the first row
+            keep = False
             mid = il(pos, Fmt("sans", 9, "darktext", bold=True))
             if opt not in ("", ":"):
                 mid += il(opt, Fmt("sanslight", 8, "text"))
             if title.strip():
-                sep = ":" if opt == ":" else ("," if opt == "" else "")
+                # Like \acv@honorsep: ", " (Japanese "、", no space), ": " or a space after an annotation
+                jp = self.ctx.japanese
+                sep = ": " if opt == ":" else (("\u3001" if jp else ", ") if opt == "" else " ")
                 tf = Fmt("sanslight", 9, "text")
-                mid += [Seg(sep + " ", tf)] if sep else [Seg(" ", tf)]
+                mid += [Seg(sep, tf)]
                 mid += il(title, tf)
             mid = normalize_space(mid)
             b.cell_para(row.cells[0], il(date, Fmt("sans", 9, "graytext")), LAYOUT["honor_line"], keep=keep)
