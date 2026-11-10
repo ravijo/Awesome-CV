@@ -59,6 +59,8 @@
 % Needed to make fixed length table
 \RequirePackage{array}
 \RequirePackage{tabularx}
+% Page-breaking tabularx, for cvhonors
+\RequirePackage{xltabular}
 % Needed to handle list environment
 \RequirePackage{enumitem}
 % Needed to handle text alignment
@@ -166,7 +168,8 @@
     \ifdefined\@firstname\def\pdfauthorname{\@firstname\space\@lastname}\else\def\pdfauthorname{}\fi
   \fi
   \hypersetup{
-    pdftitle={{\pdftitlesubject}},
+    % Name first, so the file is identifiable in viewers and ATS uploads
+    pdftitle={{\ifx\pdfauthorname\empty\else\pdfauthorname{} - \fi\pdftitlesubject}},
     pdfauthor={{\pdfauthorname}},
     pdfsubject={{\pdftitlesubject}},
     pdfkeywords={}
@@ -178,6 +181,10 @@
 \newbool{acvCompactCoverLetter}
 \setbool{acvCompactCoverLetter}{false}
 \newbool{acvHeaderIsStart}
+% Set true to print GitHub/GitLab/Bitbucket/LinkedIn handles as profile addresses
+% (github.com/<id>, linkedin.com/in/<id>), which resume parsers recognise as links
+\newbool{acvHeaderSocialUrls}
+\setbool{acvHeaderSocialUrls}{false}
 
 
 %-------------------------------------------------------------------------------
@@ -526,6 +533,9 @@
 %% Define helper macros a user can change easily
 % Header
 \newcommand{\acvHeaderNameDelim}{\space}
+% Japanese: a full-width space between family and given name, as usual in Japanese;
+% unlike an interword space it is a real character, so it survives text extraction
+\if@japanese\renewcommand{\acvHeaderNameDelim}{　}\fi
 \newcommand{\acvHeaderAfterNameSkip}{.4mm}
 \newcommand{\acvHeaderAfterPositionSkip}{.4mm}
 \newcommand{\acvHeaderAfterAddressSkip}{-.5mm}
@@ -544,6 +554,9 @@
 % Gap after a date that is wider than \acvHonorDateWidth (e.g. "2020年")
 \newcommand{\acvHonorDateSep}{1em}
 \newcommand{\acvHonorLocationWidth}{2.5cm}
+% Space before/after a cvhonors table (replaces the center environment's \topsep)
+\newcommand{\acvHonorsTopSkip}{7.75pt}
+\newcommand{\acvHonorsBottomSkip}{1.03pt}
 \newlength{\cvskillwidth}
 % Header dimensions are reused by \makecvheader, which may be called more
 % than once in a document (for example, for separate CV sections).
@@ -568,10 +581,12 @@
 % Use to execute conditional statements by checking empty string
 \newcommand*{\ifempty}[3]{\ifthenelse{\isempty{#1}}{#2}{#3}}
 
+% Header item: icon + text. #1 is the item's plain-text description; it is not
+% put into the PDF (as ActualText) any more, because readers that honour
+% ActualText then extract something other than what is printed, and poppler
+% drops some items altogether. Icons extract as spaces via scripts/fixpdftext.py.
 \newcommand{\faAlt}[3]{%
-  \BeginAccSupp{ActualText={#1}}%
-    \mbox{#2\acvHeaderIconSep#3}%
-  \EndAccSupp{}%
+  \mbox{#2\acvHeaderIconSep#3}%
 }
 
 % Render optional free-form header information using the same separator as
@@ -581,7 +596,9 @@
 \newcommand*{\acvHeaderSocialItem}[1]{%
   \ifbool{acvHeaderIsStart}%
     {\setbool{acvHeaderIsStart}{false}}%
-    {\acvHeaderSocialSep}%
+    % The separator is the only break point between items, and vanishes when
+    % the line wraps there (no dangling "|" at a line end)
+    {\discretionary{}{}{\mbox{\acvHeaderSocialSep}}}%
   #1%
 }
 
@@ -633,11 +650,11 @@
       \ifthenelse{\isundefined{\@email}}{}{\acvHeaderSocialItem{\href{mailto:\@email}{\faAlt{mailto:\@email}{\faEnvelope}{\@email}}}}%
       \ifthenelse{\isundefined{\@dateofbirth}}{}{\acvHeaderSocialItem{\faAlt{DoB: \@dateofbirth}{\faCakeCandles}{\@dateofbirth}}}%
       \ifthenelse{\isundefined{\@homepage}}{}{\acvHeaderSocialItem{\href{\@homepage}{\faAlt{homepage: \@homepage}{\faHouseChimney}{\@homepage}}}}%
-      \ifthenelse{\isundefined{\@github}}{}{\acvHeaderSocialItem{\href{https://github.com/\@github}{\faAlt{GitHub: @\@github}{\faSquareGithub}{\@github}}}}%
-      \ifthenelse{\isundefined{\@gitlab}}{}{\acvHeaderSocialItem{\href{https://gitlab.com/\@gitlab}{\faAlt{GitLab: @\@gitlab}{\faGitlab}{\@gitlab}}}}%
-      \ifthenelse{\isundefined{\@bitbucket}}{}{\acvHeaderSocialItem{\href{https://bitbucket.org/\@bitbucket}{\faAlt{BitBucket: @\@bitbucket}{\faBitbucket}{\@bitbucket}}}}%
+      \ifthenelse{\isundefined{\@github}}{}{\acvHeaderSocialItem{\href{https://github.com/\@github}{\faAlt{GitHub: @\@github}{\faSquareGithub}{\ifbool{acvHeaderSocialUrls}{github.com/}{}\@github}}}}%
+      \ifthenelse{\isundefined{\@gitlab}}{}{\acvHeaderSocialItem{\href{https://gitlab.com/\@gitlab}{\faAlt{GitLab: @\@gitlab}{\faGitlab}{\ifbool{acvHeaderSocialUrls}{gitlab.com/}{}\@gitlab}}}}%
+      \ifthenelse{\isundefined{\@bitbucket}}{}{\acvHeaderSocialItem{\href{https://bitbucket.org/\@bitbucket}{\faAlt{BitBucket: @\@bitbucket}{\faBitbucket}{\ifbool{acvHeaderSocialUrls}{bitbucket.org/}{}\@bitbucket}}}}%
       \ifthenelse{\isundefined{\@stackoverflowid}}{}{\acvHeaderSocialItem{\href{https://stackoverflow.com/users/\@stackoverflowid}{\faAlt{StackOverflow: @\@stackoverflowname}{\faStackOverflow}{\@stackoverflowname}}}}%
-      \ifthenelse{\isundefined{\@linkedin}}{}{\acvHeaderSocialItem{\href{https://www.linkedin.com/in/\@linkedin}{\faAlt{LinkedIn: /in/\@linkedin}{\faLinkedin}{\@linkedin}}}}%
+      \ifthenelse{\isundefined{\@linkedin}}{}{\acvHeaderSocialItem{\href{https://www.linkedin.com/in/\@linkedin}{\faAlt{LinkedIn: /in/\@linkedin}{\faLinkedin}{\ifbool{acvHeaderSocialUrls}{linkedin.com/in/}{}\@linkedin}}}}%
       \ifthenelse{\isundefined{\@orcid}}{}{\acvHeaderSocialItem{\href{https://orcid.org/\@orcid}{\faAlt{OrcID: \@orcid}{\faOrcid}{\@orcid}}}}%
       \ifthenelse{\isundefined{\@twitter}}{}{\acvHeaderSocialItem{\href{https://twitter.com/\@twitter}{\faAlt{Twitter: @\@twitter}{\faTwitter}{\@twitter}}}}%
       \ifthenelse{\isundefined{\@x}}{}{\acvHeaderSocialItem{\href{https://x.com/\@x}{\faAlt{X: @\@x}{\faXTwitter}{\@x}}}}%
@@ -684,6 +701,9 @@
   \color{sectiondivider}\vhrulefill{0.9pt}}%
   % End the heading line, so content that follows without a blank line starts below it
   \par
+  % Keep the heading with what follows: \nobreak here, and \@afterheading makes
+  % LaTeX skip the break penalties that lists/tables would add before the content
+  \nobreak\@afterheading
 }
 
 % Define a subsection for CV
@@ -700,6 +720,8 @@
   \vspace{\acvSectionContentTopSkip}
   \vspace{-3mm}
   \paragraphstyle
+  % No hyphenation: a word split across lines extracts as two fragments
+  \hyphenpenalty=10000
 }{%
   \par
   \vspace{2mm}
@@ -768,37 +790,43 @@
   \else
     \usebox{\acv@honordatebox}\hspace{\acvHonorDateSep}%
   \fi}
-\NewDocumentEnvironment{cvhonors}{O{} O{\acvHonorDateWidth}}{%
+\NewDocumentEnvironment{cvhonors}{O{} O{\acvHonorDateWidth} +b}{%
   \vspace{\acvSectionContentTopSkip}
   \vspace{-2mm}
-  \center
   \setlength\tabcolsep{0pt}
   \setlength{\extrarowheight}{0pt}
   \setlength{\acv@honordatewidth}{#2}%
-  % tabularx scans for \end{cvhonors}: call it outside \ifthenelse and use \center (not \begin{center}).
+  % xltabular (tabularx + longtable): the table may break across pages between
+  % rows, so a long list no longer jumps whole to the next page. The body is
+  % collected as an argument (+b), so it ends with a literal \end{xltabular}.
+  \setlength{\LTpre}{\acvHonorsTopSkip}%
+  \setlength{\LTpost}{\acvHonorsBottomSkip}%
+  % No break between a heading and the table's first row
+  \specialLTpagebreak
   \ifthenelse{\equal{#1}{}}
-    {\def\acv@honorstable{\tabularx{\textwidth}{l >{\raggedright\let\newline\\\arraybackslash\hspace{0pt}}X @{\hspace{1em}}r}}}
-    {\def\acv@honorstable{\tabularx{\textwidth}{l >{\raggedright\let\newline\\\arraybackslash\hspace{0pt}}X K{#1}}}}%
-  \acv@honorstable
-}{%
-  \endtabularx
-  \endcenter
-}
+    {\begin{xltabular}[l]{\textwidth}{l >{\raggedright\let\newline\\\arraybackslash\hspace{0pt}}X @{\hspace{1em}}r}#3\end{xltabular}}
+    {\begin{xltabular}[l]{\textwidth}{l >{\raggedright\let\newline\\\arraybackslash\hspace{0pt}}X K{#1}}#3\end{xltabular}}%
+  % Fixed gap below the table (\acvHonorsBottomSkip), independent of how deep the
+  % last row's glyphs reach (Japanese fonts are deeper than Latin ones)
+  \nointerlineskip
+}{}
 % Define a line of cv information(honor, award or something else)
 % Additionally, field separator instead of comma can be given as an optional argument
 % Usage: \cvhonor{<position>}{<title>}{<location>}{<date>}
+\newcommand*{\acv@honorsep}{\if@japanese、\else,\space\fi}
 \newcommand*{\cvhonor}[5][]{%
   \acv@honordate{\honordatestyle{#5}} &
   \honorpositionstyle{#2}%
   % A colon selects the title separator; other optional values are annotations
   % (e.g. "~by") that lead into the title, so no comma is added after them.
+  % Without an option the separator is ", " (Japanese: "、").
   \ifthenelse{\equal{#1}{:}}{}{%
     \ifthenelse{\equal{#1}{}}{}{%
       {\fontsize{8pt}{1em}\bodyfontlight\color{text}#1}%
     }%
   }%
   \ifthenelse{\equal{#3}{}}{}{%
-    {\ifthenelse{\equal{#1}{:}}{:}{\ifthenelse{\equal{#1}{}}{,}{}} \honortitlestyle{#3}}%
+    {\ifthenelse{\equal{#1}{:}}{: }{\ifthenelse{\equal{#1}{}}{\acv@honorsep}{ }}\honortitlestyle{#3}}%
   } &
   \honorlocationstyle{#4} \\
 }
@@ -824,6 +852,8 @@
 \newenvironment{cvitems}{%
   \vspace{-4.0mm}
   \begin{justify}
+  % No hyphenation: a word split across lines extracts as two fragments
+  \hyphenpenalty=10000
   \begin{itemize}[leftmargin=2ex, nosep, noitemsep]
     \setlength{\parskip}{0pt}
     \renewcommand{\labelitemi}{\bullet}
@@ -904,19 +934,25 @@
   backend=biber
 ]{biblatex}
 
-% Avoid splitting entries across page break (only for 3 or fewer lines)
+% Keep each entry on one page: \acv@bibpar ends a line group inside an entry
+% without allowing a page break there (the entry's parts are separate
+% paragraphs and tables, so the penalties below alone do not hold them together)
+\newcommand*{\acv@bibpar}{\par\nobreak}
+% No page break between the bibliography heading and its first entry
+% (\@beginparpenalty is the break penalty before the list starts)
 \AtBeginBibliography{%
+  \@beginparpenalty\@M
   \clubpenalty10000
   \@clubpenalty \clubpenalty
   \widowpenalty10000
   \interlinepenalty5000}
 
 % Customized format, based on Fancy CV template created by Adrien Friggeri
-\DeclareFieldFormat[article]{title}{#1\par}
-\DeclareFieldFormat[inproceedings]{title}{#1\par}
-\DeclareFieldFormat[misc]{title}{#1\par}
-\DeclareFieldFormat[report]{title}{#1\par}
-\DeclareFieldFormat[incollection]{title}{#1\par}
+\DeclareFieldFormat[article]{title}{#1\acv@bibpar}
+\DeclareFieldFormat[inproceedings]{title}{#1\acv@bibpar}
+\DeclareFieldFormat[misc]{title}{#1\acv@bibpar}
+\DeclareFieldFormat[report]{title}{#1\acv@bibpar}
+\DeclareFieldFormat[incollection]{title}{#1\acv@bibpar}
 
 \newbibmacro*{doi+isbn+url}{%
   \iffieldundef{doi}%
@@ -950,16 +986,18 @@
   \printfield{title}%
   \newblock%
   \printnames{author}%
-  \par%
+  \acv@bibpar%
   \newblock%
-  {%
+  % Start the line before \color: a colour change in vertical mode is a
+  % whatsit, after which a page break would be allowed again
+  \leavevmode{%
     \fontsize{8pt}{1em}\bodyfontlight\color{graytext}%
     \usebibmacro{journal+issuetitle}%
     \setunit{\space}%
     \printfield{pages}%
     \newunit%
     \printlist{publisher}%
-    \par%
+    \acv@bibpar%
     {%
       \acv@bibtablesetup
       \begin{tabularx}{\textwidth - 0.4cm}{>{\raggedright\let\newline\\\arraybackslash\hspace{0pt}}X @{\hspace{1em}} r}
@@ -977,9 +1015,11 @@
   \printfield{title}%
   \newblock%
   \printnames{author}%
-  \par%
+  \acv@bibpar%
   \newblock%
-  {%
+  % Start the line before \color: a colour change in vertical mode is a
+  % whatsit, after which a page break would be allowed again
+  \leavevmode{%
     \fontsize{8pt}{1em}\bodyfontlight\color{graytext}%
     \acv@bibtablesetup
     \begin{tabularx}{\textwidth - 0.4cm}{>{\raggedright\let\newline\\\arraybackslash\hspace{0pt}}X @{\hspace{1em}} r}
@@ -999,9 +1039,11 @@
   \printfield{title}%
   \newblock%
   \printnames{author}%
-  \par%
+  \acv@bibpar%
   \newblock%
-  {%
+  % Start the line before \color: a colour change in vertical mode is a
+  % whatsit, after which a page break would be allowed again
+  \leavevmode{%
     \fontsize{8pt}{1em}\bodyfontlight\color{graytext}%
     \printfield{booktitle}%
     \setunit{\addcomma\space}%
@@ -1018,9 +1060,11 @@
   \printfield{title}%
   \newblock%
   \printnames{author}%
-  \par%
+  \acv@bibpar%
   \newblock%
-  {%
+  % Start the line before \color: a colour change in vertical mode is a
+  % whatsit, after which a page break would be allowed again
+  \leavevmode{%
     \fontsize{8pt}{1em}\bodyfontlight\color{graytext}%
     \printfield{booktitle}%
     \setunit*{\addcomma\space}%
@@ -1039,9 +1083,11 @@
   \printfield{title}%
   \newblock%
   \printnames{author}%
-  \par%
+  \acv@bibpar%
   \newblock%
-  {%
+  % Start the line before \color: a colour change in vertical mode is a
+  % whatsit, after which a page break would be allowed again
+  \leavevmode{%
     \fontsize{8pt}{1em}\bodyfontlight\color{graytext}%
     \printfield{type}%
     \setunit{\space}%
