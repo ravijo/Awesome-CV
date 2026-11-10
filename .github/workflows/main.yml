@@ -14,7 +14,8 @@ jobs:
       uses: actions/checkout@v6
 
     # Fonts for the PDFs; python3-docx and python3-fonttools for
-    # scripts/cv2docx.py, which writes a DOCX next to each CV PDF
+    # scripts/cv2docx.py, which writes a DOCX next to each CV PDF;
+    # python3-pikepdf for scripts/fixpdftext.py, which fixes the PDF text layer
     # (same packages as the Dockerfile)
     - name: Install dependencies
       run: |
@@ -24,6 +25,7 @@ jobs:
           fonts-adobe-sourcesans3 \
           python3-docx \
           python3-fonttools \
+          python3-pikepdf \
           ;
 
     - name: Compile
