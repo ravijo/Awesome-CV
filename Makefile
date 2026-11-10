@@ -5,6 +5,8 @@ CC  := xelatex
 BIB := biber
 # Word version of each CV, generated from the same sources (needs the .bbl)
 DOCX := python3 scripts/cv2docx.py
+# Corrects the PDF text layer (hyphens, small caps, icons, Japanese) for ATS/copy-paste
+FIXPDF := python3 scripts/fixpdftext.py
 
 EXAMPLES_DIR := examples
 DRAFT_DIR    := examples/draft
@@ -49,11 +51,13 @@ $(CV_PDFS): %.pdf: $(EXAMPLES_DIR)/%.tex
 	$(BIB) $(EXAMPLES_DIR)/$*
 	$(CC) -output-directory=$(EXAMPLES_DIR) $<
 	$(CC) -output-directory=$(EXAMPLES_DIR) $<
+	$(FIXPDF) $(EXAMPLES_DIR)/$@
 	$(DOCX) $<
 
 # Cover letters are simpler - single pass
 $(COVER_PDFS): %.pdf: $(EXAMPLES_DIR)/%.tex
 	$(CC) -output-directory=$(EXAMPLES_DIR) $<
+	$(FIXPDF) $(EXAMPLES_DIR)/$@
 
 # ===========================
 # Cleanup
