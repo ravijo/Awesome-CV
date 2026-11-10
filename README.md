@@ -56,6 +56,7 @@ This enhanced fork extends the original template with:
 - **🇯🇵 Japanese Language** - Full Japanese language support with multiple font options
 - **🎓 Academic Icons** - Built-in icons for Google Scholar and ORCID profiles
 - **🐳 Docker Support** - Build without installing TeX Live locally
+- **🤖 ATS-Friendly PDFs** - The PDF text extracts exactly as printed (plain hyphens, small caps, no icon names, Japanese included), so applicant tracking systems and copy-paste read it correctly (see [ATS-Friendly Text](#ats-friendly-text))
 - **📄 Word (DOCX) Output** - Generates an editable `.docx` alongside each CV PDF, with the same layout and embedded fonts (see [Word (DOCX) Version](#word-docx-version))
 
 ---
@@ -127,6 +128,7 @@ View the complete [Japanese CV sample (PDF)](https://raw.githubusercontent.com/r
 - **XeTeX** - Included with TeX Live
 - **Fonts** - For obvious reasons
 - **Git** - For cloning the repository
+- **Python 3** with `pikepdf` and `fontTools` (`python3-pikepdf`, `python3-fonttools`) - Used by `make` to fix the PDF text layer; `python3-docx` as well for the DOCX version
 
 TeX Live Installation is not required for Docker users. Please see [Docker Usage](#docker-usage).
 
@@ -192,6 +194,25 @@ make
 
 This will compile all example documents (CV and cover letter in both English and Japanese).
 
+<a name="ats-friendly-text"></a>
+### ATS-Friendly Text
+
+Applicant tracking systems (ATS) read a PDF's text layer, not its appearance. Out of the box, XeLaTeX PDFs extract hyphens as non-breaking hyphens (U+2011), some small capitals in lowercase ("SENiOR ENGiNEER"), and Font Awesome icons as their names ("arrow-up-right-from-square"). Japanese fonts get no text map at all, so some readers cannot decode newer kanji.
+
+`make` fixes this by running `scripts/fixpdftext.py` on every PDF after the last XeLaTeX pass. If you compile by hand, run it yourself:
+
+```bash
+python3 scripts/fixpdftext.py examples/cv.pdf
+```
+
+The class also helps:
+- The header's contact items contain only their printed text, and a separator that falls where the line wraps disappears.
+- Bullet points (`cvitems`, `cvparagraph`) are not hyphenated, so no word is split into two fragments.
+- The PDF title includes your name ("Name - Curriculum Vitae", or your `\setpdftitle`).
+- `\setbool{acvHeaderSocialUrls}{true}` prints GitHub/GitLab/Bitbucket/LinkedIn handles as `github.com/<id>` and `linkedin.com/in/<id>`, which resume parsers recognise as profile links.
+
+To check a PDF, extract its text with both `pdftotext` (poppler) and `pdfminer`; one honours hidden ActualText and the other ignores it, and they should agree.
+
 ### Word (DOCX) Version
 
 `make` also writes a `.docx` version of each CV next to its PDF (e.g. `examples/cv.docx`), using `scripts/cv2docx.py`. It is built from the same `.tex` sources and bibliography, uses the same layout, and embeds the fonts so it looks the same in Word on any machine. The text stays editable and readable by job portals.
@@ -225,6 +246,8 @@ To create a Japanese CV, simply add the `ja` option to your document class:
 ```
 
 ### Font Configuration
+
+With `ja`, the header puts a full-width space between family and given name, and `\cvhonor` joins award and event with "、".
 
 By default, the template uses "Harano Aji" fonts. You can customize the Japanese font:
 
